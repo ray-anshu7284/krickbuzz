@@ -1,6 +1,8 @@
 import env, { getAllowedOrigins } from "./config/env.js";
 import express from "express";
 import cors from "cors";
+import mongoose from "mongoose";
+import { redis } from "./config/redis.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import matchRoutes from "./modules/match/match.routes.js";
 import matchCompatRoutes from "./modules/match/match.compat.routes.js";
@@ -19,12 +21,18 @@ const allowedOrigins = getAllowedOrigins();
 app.use(
   cors({
     origin(origin, callback) {
-      // Allow requests without an Origin header (like Postman or curl).
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Allow requests without an Origin header (like curl, health checks, or Postman).
+      if (!origin) {
+        return callback(null, true);
+      }
+      const normalized = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes(normalized)) {
         return callback(null, true);
       }
       return callback(new Error("Origin not allowed by CORS."));
     },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 app.use(express.json());
@@ -37,10 +45,23 @@ app.get("/", (_req, res) => {
   });
 });
 
-// Health-check endpoint
+// Health-check endpoint (independent of external services)
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     status: "ok",
+  });
+});
+
+// Readiness check for MongoDB Atlas and Upstash Redis
+app.get("/api/ready", (_req, res) => {
+  const mongoReady = mongoose.connection.readyState === 1;
+  const redisReady = Boolean(redis && redis.status === "ready");
+  const ready = mongoReady && redisReady;
+
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    mongodb: mongoReady ? "connected" : "disconnected",
+    redis: redisReady ? "ready" : redis?.status || "disconnected",
   });
 });
 

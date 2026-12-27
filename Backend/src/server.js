@@ -86,9 +86,9 @@ async function startServer() {
     await startRedisSubscriber();
     startCommentaryWorker();
 
-    server.listen(env.port, async () => {
+    server.listen(env.port, "0.0.0.0", async () => {
       console.log(
-        `Krikbuzz Live server is running on http://localhost:${env.port}`
+        `Krikbuzz Live server is running on port ${env.port}`
       );
 
       try {
