@@ -85,7 +85,7 @@ function getMatchSnapshot(match) {
     teamB: match.teamB,
     status: match.status,
     currentInnings: match.currentInnings,
-    maxOvers: match.maxOvers || 5,
+    maxOvers: match.maxOvers || 10,
     target: match.target || null,
     winner: match.winner || null,
     result: match.result || null,
@@ -99,7 +99,7 @@ function computeInningsAnalytics(balls, inningsMeta = {}, match = {}) {
   const inningsNumber = inningsMeta.inningsNumber || match.currentInnings || 1;
   const battingTeam = inningsMeta.battingTeam || null;
   const bowlingTeam = inningsMeta.bowlingTeam || null;
-  const maxOvers = match.maxOvers || 5;
+  const maxOvers = match.maxOvers || 10;
   const maxLegalBalls = maxOvers * 6;
 
   const totalRuns = calculateTotalRuns(balls);

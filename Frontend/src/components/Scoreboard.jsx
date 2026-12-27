@@ -19,7 +19,7 @@ function Scoreboard({ match, score }) {
     score && score.target !== undefined && score.target !== null
       ? score.target
       : match.target;
-  const maxOvers = match.maxOvers || 5;
+  const maxOvers = match.maxOvers || 10;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6">

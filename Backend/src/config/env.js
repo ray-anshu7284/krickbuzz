@@ -15,6 +15,9 @@ const env = {
   redisUrl: process.env.REDIS_URL || "",
   jwtSecret: process.env.JWT_SECRET || "",
   geminiApiKey: process.env.GEMINI_API_KEY || "",
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
+  vapidSubject: process.env.VAPID_SUBJECT || "mailto:admin@krickbuzz.local",
 };
 
 // Return allowed frontend origins from CLIENT_URL (supports comma-separated list).

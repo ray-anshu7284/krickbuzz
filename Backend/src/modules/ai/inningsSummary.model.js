@@ -17,6 +17,11 @@ const inningsSummarySchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    sessionId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     battingTeam: {
       type: String,
       required: true,
@@ -26,6 +31,18 @@ const inningsSummarySchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    summaryText: {
+      type: String,
+      default: "",
+    },
+    matchResult: {
+      type: String,
+      default: null,
+    },
+    winner: {
+      type: String,
+      default: null,
     },
     highlights: {
       type: [String],

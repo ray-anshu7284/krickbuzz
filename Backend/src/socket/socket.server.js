@@ -14,6 +14,7 @@ import { registerChatHandlers } from "./chat.handler.js";
 import { CHAT_NEW_CHANNEL } from "../modules/chat/chat.service.js";
 import { COMMENTARY_CHANNEL } from "../modules/ai/commentary.service.js";
 import { INNINGS_SUMMARY_CHANNEL } from "../modules/ai/inningsSummary.service.js";
+import { SIMULATOR_STATUS_CHANNEL } from "../modules/admin/admin.service.js";
 import { broadcastBallToWs } from "./ws.server.js";
 
 const DELIVERY_CHANNEL = "match:delivery";
@@ -76,7 +77,9 @@ async function startRedisSubscriber() {
       }
 
       try {
-        if (channel === DELIVERY_CHANNEL) {
+        if (channel === SIMULATOR_STATUS_CHANNEL) {
+          io.emit(SIMULATOR_STATUS_CHANNEL, data);
+        } else if (channel === DELIVERY_CHANNEL) {
           await deliverToRoom(io, data);
           broadcastBallToWs(data);
         } else if (
@@ -116,7 +119,8 @@ async function startRedisSubscriber() {
     PREDICTION_EVALUATED_CHANNEL,
     LEADERBOARD_UPDATED_CHANNEL,
     CHAT_NEW_CHANNEL,
-    COMMENTARY_CHANNEL
+    COMMENTARY_CHANNEL,
+    SIMULATOR_STATUS_CHANNEL
   );
   console.log(
     `Redis subscriber listening on "${DELIVERY_CHANNEL}", "${SCORE_CHANNEL}", "${MATCH_STARTED_CHANNEL}", "${INNINGS_CHANGED_CHANNEL}", "${MATCH_COMPLETED_CHANNEL}", "${INNINGS_SUMMARY_CHANNEL}", "${PREDICTION_LOCKED_CHANNEL}", "${PREDICTION_EVALUATED_CHANNEL}", "${LEADERBOARD_UPDATED_CHANNEL}", "${CHAT_NEW_CHANNEL}", and "${COMMENTARY_CHANNEL}".`

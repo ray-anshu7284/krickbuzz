@@ -30,6 +30,7 @@ import {
 } from "./commentary.worker.js";
 import { generateAndSaveCommentary } from "../modules/ai/commentary.service.js";
 import { generateInningsSummary } from "../modules/ai/inningsSummary.service.js";
+import { sendWicketNotification } from "../modules/notification/notification.service.js";
 import {
   MAX_OVERS,
   createInningsState,
@@ -259,7 +260,7 @@ async function finishCurrentMatch(match) {
   );
 }
 
-// Start the continuous 5-over demo match simulator (3s/ball, 10s reset on SAME doc).
+// Start the continuous 10-over demo match simulator (3s/ball, 10s reset on SAME doc).
 async function startSimulator() {
   if (isRunning) {
     console.log("Simulator is already running.");
@@ -424,6 +425,24 @@ async function startSimulator() {
       `Ball #${savedBall.seq} | Inn ${savedBall.innings} | ${savedBall.over}.${savedBall.delivery} | ${savedBall.batter} vs ${savedBall.bowler} | runs: ${savedBall.totalRuns}${savedBall.extraType ? ` (${savedBall.extraType})` : ""}${savedBall.wicket ? " WICKET" : ""}`
     );
 
+    if (savedBall.wicket === true) {
+      sendWicketNotification({
+        matchId: DEMO_MATCH_ID,
+        sessionId: match.sessionId,
+        inningsNumber: savedBall.innings,
+        ballSeq: savedBall.seq,
+        wicket: true,
+        batter: savedBall.batter,
+        battingTeam: state.battingTeam,
+        bowlingTeam: state.bowlingTeam,
+        runs: scoreboard.runs,
+        wickets: scoreboard.wickets,
+        overs: scoreboard.overs,
+      }).catch((error) => {
+        console.error("Wicket push notification failed:", error.message);
+      });
+    }
+
     const overNumber = savedBall.over + 1;
 
     const ballsInThisOver = await Ball.countDocuments({
@@ -485,38 +504,8 @@ async function startSimulator() {
       const finishedBowling = state.bowlingTeam;
       const summaryKey = `${match.cycleId}:${finishedInnings}`;
 
-      // Queue exactly ONE summary job per innings per cycle (never blocks match flow).
-      if (!summaryQueuedForInnings.has(summaryKey)) {
-        summaryQueuedForInnings.add(summaryKey);
-        const summaryPayload = {
-          matchId: DEMO_MATCH_ID,
-          sessionId: match.sessionId,
-          cycleId: match.cycleId,
-          inningsNumber: finishedInnings,
-          battingTeam: finishedBatting,
-          bowlingTeam: finishedBowling,
-        };
-
-        enqueueInningsSummaryJob(summaryPayload)
-          .then((queued) => {
-            if (!queued) {
-              generateInningsSummary(summaryPayload).catch((error) => {
-                console.error(
-                  "Innings summary generation failed:",
-                  error.message
-                );
-              });
-            }
-          })
-          .catch((error) => {
-            console.error(
-              "Failed to queue innings summary job:",
-              error.message
-            );
-          });
-      }
-
-      if (state.inningsNumber === 1) {
+      let isMatchComplete = false;
+      if (finishedInnings === 1) {
         const target = state.totalRuns + 1;
         match.target = target;
         const nextInningsInfo = findInningsEntry(match, 2);
@@ -544,6 +533,43 @@ async function startSimulator() {
         });
       } else {
         await finishCurrentMatch(match);
+        isMatchComplete = true;
+      }
+
+      // Queue exactly ONE summary job per innings per cycle (never blocks match flow).
+      if (!summaryQueuedForInnings.has(summaryKey)) {
+        summaryQueuedForInnings.add(summaryKey);
+        const summaryPayload = {
+          matchId: DEMO_MATCH_ID,
+          sessionId: match.sessionId,
+          cycleId: match.cycleId,
+          inningsNumber: finishedInnings,
+          battingTeam: finishedBatting,
+          bowlingTeam: finishedBowling,
+          matchResult: isMatchComplete ? match.result : null,
+          winner: isMatchComplete ? match.winner : null,
+        };
+
+        enqueueInningsSummaryJob(summaryPayload)
+          .then((queued) => {
+            if (!queued) {
+              generateInningsSummary(summaryPayload).catch((error) => {
+                console.error(
+                  "Innings summary generation failed:",
+                  error.message
+                );
+              });
+            }
+          })
+          .catch((error) => {
+            console.error(
+              "Failed to queue innings summary job:",
+              error.message
+            );
+          });
+      }
+
+      if (isMatchComplete) {
         return true;
       }
     }

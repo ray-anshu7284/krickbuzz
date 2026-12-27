@@ -1,5 +1,12 @@
 import express from "express";
-import { signup, login, getMe } from "./auth.controller.js";
+import {
+  signup,
+  login,
+  getMe,
+  forgotPassword,
+  verifyResetOtp,
+  resetPassword,
+} from "./auth.controller.js";
 import { authenticate, requireAdmin } from "./auth.middleware.js";
 
 const router = express.Router();
@@ -7,6 +14,9 @@ const router = express.Router();
 // Public routes (no token required)
 router.post("/signup", signup);
 router.post("/login", login);
+router.post("/forgot-password", forgotPassword);
+router.post("/verify-reset-otp", verifyResetOtp);
+router.post("/reset-password", resetPassword);
 
 // Protected route (valid JWT required)
 router.get("/me", authenticate, getMe);

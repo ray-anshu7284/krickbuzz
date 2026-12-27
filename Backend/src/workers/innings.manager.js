@@ -1,5 +1,5 @@
-// Demo match format: 5 overs per innings, max 10 wickets.
-const MAX_OVERS = 5;
+// Demo match format: 10 overs per innings, max 10 wickets.
+const MAX_OVERS = 10;
 const MAX_LEGAL_BALLS = MAX_OVERS * 6;
 const MAX_WICKETS = 10;
 

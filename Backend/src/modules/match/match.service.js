@@ -20,7 +20,7 @@ function buildFreshDemoFields(sessionNumber) {
     teamB: "Sri Lanka",
     status: "live",
     currentInnings: 1,
-    maxOvers: 5,
+    maxOvers: 10,
     target: null,
     winner: null,
     result: null,
@@ -75,8 +75,8 @@ async function createDemoMatch() {
       );
       changed = true;
     }
-    if (!existingMatch.maxOvers) {
-      existingMatch.maxOvers = 5;
+    if (existingMatch.maxOvers !== 10) {
+      existingMatch.maxOvers = 10;
       changed = true;
     }
     if (changed) {
@@ -133,7 +133,10 @@ async function saveDemoMatchHistory(completedMatch) {
 // Reuse and reset the SAME "demo" document in place with an incremented session number.
 async function resetDemoMatchInPlace(previousMatch) {
   const nextSessionNumber = (previousMatch.sessionNumber || 1) + 1;
-  const fields = buildFreshDemoFields(nextSessionNumber);
+  const fields = {
+    ...buildFreshDemoFields(nextSessionNumber),
+    simulatorEnabled: Boolean(previousMatch.simulatorEnabled),
+  };
 
   const updatedMatch = await Match.findOneAndUpdate(
     { matchId: "demo" },

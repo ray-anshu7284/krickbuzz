@@ -10,6 +10,7 @@ function formatSafeUser(user) {
     name: user.name,
     email: user.email,
     role: user.role,
+    tokenVersion: user.tokenVersion || 0,
     createdAt: user.createdAt,
   };
 }
@@ -32,6 +33,7 @@ function createAuthToken(user) {
     {
       userId: user._id.toString(),
       role: user.role,
+      tokenVersion: user.tokenVersion || 0,
     },
     jwtSecret,
     { expiresIn: "1d" }

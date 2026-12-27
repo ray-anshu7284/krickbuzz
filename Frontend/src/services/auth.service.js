@@ -20,4 +20,30 @@ async function checkAdminAccess() {
   return response.data;
 }
 
-export { signupUser, loginUser, fetchCurrentUser, checkAdminAccess };
+async function requestForgotPasswordOtp(email) {
+  const response = await api.post("/auth/forgot-password", { email });
+  return response.data;
+}
+
+async function verifyResetOtp({ email, otp }) {
+  const response = await api.post("/auth/verify-reset-otp", { email, otp });
+  return response.data;
+}
+
+async function resetPasswordWithToken({ resetToken, newPassword }) {
+  const response = await api.post("/auth/reset-password", {
+    resetToken,
+    newPassword,
+  });
+  return response.data;
+}
+
+export {
+  signupUser,
+  loginUser,
+  fetchCurrentUser,
+  checkAdminAccess,
+  requestForgotPasswordOtp,
+  verifyResetOtp,
+  resetPasswordWithToken,
+};

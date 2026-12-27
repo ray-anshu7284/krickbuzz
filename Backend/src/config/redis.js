@@ -1,27 +1,53 @@
 import "./env.js";
 import Redis from "ioredis";
 
-const redisUrl = process.env.REDIS_URL;
+const redisUrl = (process.env.REDIS_URL || "").trim();
 
-// Helper to create a Redis client with the same simple settings.
-function createRedisClient(name) {
+// Build consistent ioredis options (with Upstash TLS + IPv4 + keepAlive support).
+function buildRedisOptions(overrides = {}) {
+  const options = {
+    connectTimeout: 20000,
+    keepAlive: 10000,
+    family: 4,
+    maxRetriesPerRequest: 3,
+    retryStrategy(times) {
+      if (times > 5) {
+        return null;
+      }
+      return Math.min(times * 500, 3000);
+    },
+    ...overrides,
+  };
+
+  if (redisUrl.startsWith("rediss://") && !options.tls) {
+    try {
+      const parsed = new URL(redisUrl);
+      options.tls = {
+        servername: parsed.hostname,
+      };
+    } catch (_error) {
+      options.tls = {};
+    }
+  }
+
+  return options;
+}
+
+// Helper to create a Redis client with consistent settings and lifecycle logging.
+function createRedisClient(name, overrides = {}) {
   if (!redisUrl) {
     return null;
   }
 
-  const client = new Redis(redisUrl, {
-    lazyConnect: true,
-    connectTimeout: 10000,
-    maxRetriesPerRequest: 3,
-    retryStrategy(times) {
-      if (times > 3) {
-        return null;
-      }
-      return times * 500;
-    },
-  });
+  const client = new Redis(
+    redisUrl,
+    buildRedisOptions({
+      lazyConnect: true,
+      ...overrides,
+    })
+  );
 
-  client.on("connect", () => {
+  client.on("ready", () => {
     console.log(`Redis (${name}) connected successfully`);
   });
 
@@ -38,7 +64,49 @@ function createRedisClient(name) {
 // - redisSubscriber: listens for events (cannot run normal commands in subscribe mode)
 const redis = createRedisClient("main");
 const redisPublisher = createRedisClient("publisher");
-const redisSubscriber = createRedisClient("subscriber");
+const redisSubscriber = createRedisClient("subscriber", {
+  maxRetriesPerRequest: null,
+});
+
+// Wait for an ioredis client to reach "ready" state.
+async function ensureClientReady(client, name) {
+  if (!client) {
+    throw new Error(`Redis (${name}) client is not initialized. Check REDIS_URL.`);
+  }
+  if (client.status === "ready") {
+    return;
+  }
+  if (client.status === "end") {
+    throw new Error(`Redis (${name}) connection is closed.`);
+  }
+  if (client.status === "wait") {
+    await client.connect();
+  }
+  if (client.status !== "ready") {
+    await new Promise((resolve, reject) => {
+      function onReady() {
+        cleanup();
+        resolve();
+      }
+      function onError(err) {
+        cleanup();
+        reject(err);
+      }
+      function onEnd() {
+        cleanup();
+        reject(new Error(`Redis (${name}) connection closed before becoming ready.`));
+      }
+      function cleanup() {
+        client.off("ready", onReady);
+        client.off("error", onError);
+        client.off("end", onEnd);
+      }
+      client.once("ready", onReady);
+      client.once("error", onError);
+      client.once("end", onEnd);
+    });
+  }
+}
 
 // Connect main Redis client and verify with PING.
 async function connectRedis() {
@@ -47,7 +115,7 @@ async function connectRedis() {
   }
 
   try {
-    await redis.connect();
+    await ensureClientReady(redis, "main");
     const pong = await redis.ping();
     console.log(`Redis PING response: ${pong}`);
   } catch (error) {
@@ -62,12 +130,8 @@ async function connectRedisPubSub() {
     throw new Error("REDIS_URL is missing in your .env file.");
   }
 
-  if (redisPublisher.status === "wait") {
-    await redisPublisher.connect();
-  }
-  if (redisSubscriber.status === "wait") {
-    await redisSubscriber.connect();
-  }
+  await ensureClientReady(redisPublisher, "publisher");
+  await ensureClientReady(redisSubscriber, "subscriber");
 }
 
 // Safely publish a JSON event to a Redis channel.
@@ -110,6 +174,7 @@ export {
   redis,
   redisPublisher,
   redisSubscriber,
+  buildRedisOptions,
   connectRedis,
   connectRedisPubSub,
   publishEvent,

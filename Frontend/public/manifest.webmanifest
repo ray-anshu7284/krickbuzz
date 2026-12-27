@@ -1,0 +1,25 @@
+{
+  "name": "Krikbuzz Live",
+  "short_name": "Krikbuzz Live",
+  "description": "Real-time cricket match centre with live scores, AI commentary, voice Q&A, and offline scorecard.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0b318e",
+  "background_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/krickbuzz-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

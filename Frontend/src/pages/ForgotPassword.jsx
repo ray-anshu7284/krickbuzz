@@ -1,49 +1,75 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  requestForgotPasswordOtp,
+  verifyResetOtp,
+  resetPasswordWithToken,
+} from "../services/auth.service.js";
+import { getApiErrorMessage } from "../services/api.js";
+
+function formatCountdown(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
 function ForgotPassword() {
   const [step, setStep] = useState(1); // 1: Email, 2: OTP, 3: Reset Password, 4: Done
   const [email, setEmail] = useState("");
-  const [generatedOtp, setGeneratedOtp] = useState("");
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
-  const [timer, setTimer] = useState(30);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [expirySeconds, setExpirySeconds] = useState(300);
+  const [resetToken, setResetToken] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
 
   const inputRefs = useRef([]);
 
   useEffect(() => {
-    if (step !== 2 || timer <= 0) return;
+    if (step !== 2) return;
+    if (resendCooldown <= 0 && expirySeconds <= 0) return;
+
     const id = setInterval(() => {
-      setTimer((prev) => (prev > 0 ? prev - 1 : 0));
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+      setExpirySeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(id);
-  }, [step, timer]);
+  }, [step, resendCooldown, expirySeconds]);
 
-  function issueOtp() {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setOtpDigits(["", "", "", "", "", ""]);
-    setTimer(30);
-    return code;
-  }
-
-  function handleSendOtp(event) {
+  async function handleSendOtp(event) {
     event.preventDefault();
     setError("");
+    setConfirmation("");
     const trimmed = email.trim();
     if (!trimmed || !trimmed.includes("@")) {
       setError("Please enter a valid email address.");
       return;
     }
-    issueOtp();
-    setStep(2);
-    setTimeout(() => {
-      inputRefs.current[0]?.focus();
-    }, 50);
+
+    setSubmitting(true);
+    try {
+      const data = await requestForgotPasswordOtp(trimmed);
+      setOtpDigits(["", "", "", "", "", ""]);
+      setExpirySeconds(data.expiresInSeconds || 300);
+      setResendCooldown(data.cooldownSeconds || 60);
+      setConfirmation(
+        data.message ||
+          "If an account with that email exists, a 6-digit OTP has been sent."
+      );
+      setStep(2);
+      setTimeout(() => {
+        inputRefs.current[0]?.focus();
+      }, 50);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Failed to send OTP. Please try again."));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function handleOtpChange(index, value) {
@@ -80,14 +106,32 @@ function ForgotPassword() {
     inputRefs.current[focusIdx]?.focus();
   }
 
-  function handleResendOtp() {
-    if (timer > 0) return;
+  async function handleResendOtp() {
+    if (resendCooldown > 0 || submitting) return;
     setError("");
-    issueOtp();
-    inputRefs.current[0]?.focus();
+    setSubmitting(true);
+    try {
+      const data = await requestForgotPasswordOtp(email.trim());
+      setOtpDigits(["", "", "", "", "", ""]);
+      setExpirySeconds(data.expiresInSeconds || 300);
+      setResendCooldown(data.cooldownSeconds || 60);
+      setConfirmation(
+        data.message ||
+          "If an account with that email exists, a 6-digit OTP has been sent."
+      );
+      inputRefs.current[0]?.focus();
+    } catch (err) {
+      const retryAfter = err?.response?.data?.retryAfter;
+      if (retryAfter) {
+        setResendCooldown(retryAfter);
+      }
+      setError(getApiErrorMessage(err, "Could not resend OTP."));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function handleVerifyOtp(event) {
+  async function handleVerifyOtp(event) {
     event.preventDefault();
     setError("");
     const entered = otpDigits.join("");
@@ -95,25 +139,54 @@ function ForgotPassword() {
       setError("Please enter all 6 digits of the OTP.");
       return;
     }
-    if (entered !== generatedOtp) {
-      setError("Invalid OTP code. Please check the demo code shown above.");
+    if (expirySeconds <= 0) {
+      setError("OTP has expired. Please request a new one.");
       return;
     }
-    setStep(3);
+
+    setSubmitting(true);
+    try {
+      const data = await verifyResetOtp({
+        email: email.trim(),
+        otp: entered,
+      });
+      setResetToken(data.resetToken);
+      setStep(3);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Invalid or expired OTP."));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function handleResetPassword(event) {
+  async function handleResetPassword(event) {
     event.preventDefault();
     setError("");
     if (password.length < 8) {
       setError("Password must be at least 8 characters long.");
       return;
     }
+    if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      setError("Password must contain at least one letter and one number.");
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
-    setStep(4);
+
+    setSubmitting(true);
+    try {
+      await resetPasswordWithToken({
+        resetToken,
+        newPassword: password,
+      });
+      setStep(4);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not reset password."));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -297,10 +370,11 @@ function ForgotPassword() {
 
             <button
               type="submit"
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0b2a7c] via-[#0b44b8] to-[#0b318e] py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
+              disabled={submitting}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0b2a7c] via-[#0b44b8] to-[#0b318e] py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Send OTP
-              <span>→</span>
+              {submitting ? "Sending OTP..." : "Send OTP"}
+              {!submitting && <span>→</span>}
             </button>
 
             <div className="mt-4 text-center">
@@ -345,12 +419,26 @@ function ForgotPassword() {
               </svg>
             </div>
 
-            <div className="mb-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-center text-[11px] font-medium text-[#0b318e]">
-              Demo OTP for testing:{" "}
-              <span className="font-extrabold tracking-widest">
-                {generatedOtp}
-              </span>
-            </div>
+            {confirmation && (
+              <div className="mb-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-center text-[11px] font-medium text-[#0b318e]">
+                {confirmation}
+              </div>
+            )}
+
+            <p className="mb-3 text-center text-xs font-medium text-slate-600">
+              {expirySeconds > 0 ? (
+                <>
+                  OTP expires in{" "}
+                  <span className="font-bold text-[#0b318e]">
+                    {formatCountdown(expirySeconds)}
+                  </span>
+                </>
+              ) : (
+                <span className="font-semibold text-red-600">
+                  OTP expired. Please resend a new code.
+                </span>
+              )}
+            </p>
 
             {error && (
               <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
@@ -382,23 +470,24 @@ function ForgotPassword() {
               <button
                 type="button"
                 onClick={handleResendOtp}
-                disabled={timer > 0}
+                disabled={resendCooldown > 0 || submitting}
                 className={`font-semibold ${
-                  timer > 0
+                  resendCooldown > 0 || submitting
                     ? "cursor-not-allowed text-[#0b44b8]/60"
                     : "text-[#0b44b8] hover:underline"
                 }`}
               >
-                Resend OTP{timer > 0 ? ` (${timer}s)` : ""}
+                Resend OTP{resendCooldown > 0 ? ` (${resendCooldown}s)` : ""}
               </button>
             </p>
 
             <button
               type="submit"
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0b2a7c] via-[#0b44b8] to-[#0b318e] py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
+              disabled={submitting || expirySeconds <= 0}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0b2a7c] via-[#0b44b8] to-[#0b318e] py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Verify OTP
-              <span>→</span>
+              {submitting ? "Verifying..." : "Verify OTP"}
+              {!submitting && <span>→</span>}
             </button>
 
             <div className="mt-4 text-center">
@@ -513,12 +602,17 @@ function ForgotPassword() {
               </div>
             </div>
 
+            <p className="mt-2 text-[11px] text-slate-500">
+              Must be at least 8 characters and include a letter and a number.
+            </p>
+
             <button
               type="submit"
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0b2a7c] via-[#0b44b8] to-[#0b318e] py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
+              disabled={submitting}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0b2a7c] via-[#0b44b8] to-[#0b318e] py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Reset Password
-              <span>✓</span>
+              {submitting ? "Updating Password..." : "Reset Password"}
+              {!submitting && <span>✓</span>}
             </button>
 
             <div className="mt-4 text-center">
@@ -552,9 +646,9 @@ function ForgotPassword() {
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </div>
-            <p className="mt-4 text-xs font-medium text-slate-500">
-              Frontend preview complete — connect your backend reset endpoint
-              when ready.
+            <p className="mt-4 text-xs font-medium text-slate-600">
+              Your password has been updated. Please log in with your new
+              password.
             </p>
             <Link
               to="/login"

@@ -27,6 +27,10 @@ async function authenticateSocket(socket, next) {
       return next(new Error("User account no longer exists."));
     }
 
+    if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion || 0)) {
+      return next(new Error("Session expired after password reset."));
+    }
+
     // Attach safe user info to the socket for handlers to use.
     socket.user = user;
     next();

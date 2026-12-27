@@ -38,6 +38,14 @@ async function authenticate(req, res, next) {
       });
     }
 
+    const currentVersion = user.tokenVersion || 0;
+    const tokenVersion = decoded.tokenVersion ?? 0;
+    if (tokenVersion !== currentVersion) {
+      return res.status(401).json({
+        message: "Session expired after password reset. Please log in again.",
+      });
+    }
+
     // Attach safe user information to the request so the next handler can use it.
     req.user = user;
     next();
@@ -83,7 +91,7 @@ async function optionalAuthenticate(req, _res, next) {
 
     const decoded = jwt.verify(token, jwtSecret);
     const user = await getUserById(decoded.userId);
-    if (user) {
+    if (user && (decoded.tokenVersion ?? 0) === (user.tokenVersion || 0)) {
       req.user = user;
     }
   } catch (_error) {

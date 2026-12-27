@@ -92,10 +92,17 @@ async function startServer() {
       );
 
       try {
-        await createDemoMatch();
-        await startSimulator();
+        const demoMatch = await createDemoMatch();
+        if (demoMatch && demoMatch.simulatorEnabled === true) {
+          console.log("Resuming simulator from persisted enabled state.");
+          await startSimulator();
+        } else {
+          console.log(
+            "Simulator is stopped (awaiting manual start from Admin Dashboard)."
+          );
+        }
       } catch (error) {
-        console.error("Failed to start simulator:", error.message);
+        console.error("Failed to initialize simulator:", error.message);
       }
     });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
+import InstallPwaButton from "./InstallPwaButton.jsx";
 
 function Navbar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
@@ -64,6 +65,7 @@ function Navbar() {
 
         {/* Desktop auth buttons */}
         <div className="hidden items-center gap-3 md:flex">
+          <InstallPwaButton />
           {isAuthenticated ? (
             <>
               <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white">

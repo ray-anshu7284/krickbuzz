@@ -63,7 +63,7 @@ const matchSchema = new mongoose.Schema(
     },
     maxOvers: {
       type: Number,
-      default: 5,
+      default: 10,
     },
     sessionNumber: {
       type: Number,
@@ -92,6 +92,10 @@ const matchSchema = new mongoose.Schema(
     inningsSummaries: {
       type: Array,
       default: [],
+    },
+    simulatorEnabled: {
+      type: Boolean,
+      default: false,
     },
     innings: {
       type: [inningsSchema],

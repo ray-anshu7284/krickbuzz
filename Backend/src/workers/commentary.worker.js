@@ -1,5 +1,6 @@
 import { Queue, Worker } from "bullmq";
 import Redis from "ioredis";
+import { buildRedisOptions } from "../config/redis.js";
 import { generateAndSaveCommentary } from "../modules/ai/commentary.service.js";
 import {
   buildSummaryJobId,
@@ -21,10 +22,12 @@ function createBullRedisConnection(label) {
     return null;
   }
 
-  const client = new Redis(redisUrl, {
-    maxRetriesPerRequest: null,
-    connectTimeout: 10000,
-  });
+  const client = new Redis(
+    redisUrl,
+    buildRedisOptions({
+      maxRetriesPerRequest: null,
+    })
+  );
 
   client.on("error", (error) => {
     console.error(`BullMQ Redis (${label}) error:`, error.message);

@@ -9,6 +9,8 @@ import predictionRoutes from "./modules/prediction/prediction.routes.js";
 import leaderboardRoutes from "./modules/leaderboard/leaderboard.routes.js";
 import chatRoutes from "./modules/chat/chat.routes.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
+import notificationRoutes from "./modules/notification/notification.routes.js";
+import adminRoutes from "./modules/admin/admin.routes.js";
 
 const app = express();
 
@@ -59,6 +61,12 @@ app.use("/api/chat", chatRoutes);
 
 // AI commentary and Ask the Match routes
 app.use("/api/ai", aiRoutes);
+
+// Push notification routes
+app.use("/api/notifications", notificationRoutes);
+
+// Admin control routes
+app.use("/api/admin", adminRoutes);
 
 // 404 handler for unknown routes
 app.use((_req, res) => {

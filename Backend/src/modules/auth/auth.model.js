@@ -26,6 +26,10 @@ const userSchema = new mongoose.Schema(
       enum: ["user", "admin"],
       default: "user",
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     // Automatically adds createdAt and updatedAt fields.
